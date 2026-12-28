@@ -393,9 +393,15 @@ function handleSaveApiKey() {
     showToast('Thành công', editing ? 'Đã cập nhật API key.' : 'Đã thêm API key.', 'success');
 }
 
-function handleDeleteApiKey(id) {
+async function handleDeleteApiKey(id) {
     const item = apiKeyStore.items.find(it => it.id === id);
-    if (!item || !window.confirm(`Xóa API key "${item.name}"?`)) return;
+    if (!item) return;
+    const confirmed = await showConfirmModal({
+        title: 'Xóa API key',
+        message: `Bạn có chắc muốn xóa API key "${item.name}"?`,
+        confirmText: 'Xóa'
+    });
+    if (!confirmed) return;
     apiKeyStore.items = apiKeyStore.items.filter(it => it.id !== id);
     if (apiKeyStore.activeId === id) apiKeyStore.activeId = null;
     saveApiKeyStore();
@@ -417,8 +423,6 @@ function initApiKeySelect() {
         } else if (action === 'edit') {
             openApiKeyModal(id);
         } else if (action === 'delete') {
-            // Giữ dropdown mở sau khi xóa
-            event.stopPropagation();
             handleDeleteApiKey(id);
         } else if (action === 'add') {
             openApiKeyModal(null);
@@ -1481,6 +1485,145 @@ async function mutateRedmineTimeEntry({ entryId, issueId, spentOn, webHours, hou
     return data.check;
 }
 
+// Raise Bootstrap's backdrop above .sync-overlay / .diff-popover / .undo-delete-banner
+document.addEventListener('show.bs.modal', (e) => {
+    if (e.defaultPrevented || !e.target.classList?.contains('modal-above-overlay')) return;
+    const prevCount = document.querySelectorAll('.modal-backdrop').length;
+    queueMicrotask(() => {
+        const backdrops = document.querySelectorAll('.modal-backdrop');
+        if (backdrops.length > prevCount) {
+            backdrops[backdrops.length - 1].classList.add('modal-backdrop-above-overlay');
+        }
+    });
+});
+
+/** Wait for any ongoing hide transition before re-showing a Bootstrap modal. */
+function runWhenModalReady(modalEl, openFn) {
+    const isHiding = !modalEl.classList.contains('show') && getComputedStyle(modalEl).display !== 'none';
+    if (isHiding) {
+        modalEl.addEventListener('hidden.bs.modal', openFn, { once: true });
+    } else {
+        openFn();
+    }
+}
+
+/** Show an in-page confirmation modal instead of window.confirm (which browsers can suppress). */
+function showConfirmModal({ title = 'Xác nhận', message = '', confirmText = 'Xác nhận' }) {
+    return new Promise((resolve) => {
+        const modalEl = document.getElementById('confirmActionModal');
+        const titleEl = document.getElementById('confirm-action-title');
+        const msgEl = document.getElementById('confirm-action-message');
+        const okBtn = document.getElementById('btn-confirm-action-ok');
+        if (!modalEl || !titleEl || !msgEl || !okBtn) {
+            resolve(false);
+            return;
+        }
+
+        runWhenModalReady(modalEl, () => {
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            okBtn.textContent = confirmText;
+
+            let settled = false;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                okBtn.removeEventListener('click', onConfirm);
+                modalEl.removeEventListener('keydown', onKeydown);
+                modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                resolve(result);
+            };
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            const onConfirm = () => {
+                finish(true);
+                modal.hide();
+            };
+            const onKeydown = (e) => {
+                if (e.key === 'Enter' && !e.target.closest('[data-bs-dismiss="modal"]')) {
+                    e.preventDefault();
+                    onConfirm();
+                }
+            };
+            const onHidden = () => finish(false);
+
+            okBtn.addEventListener('click', onConfirm);
+            modalEl.addEventListener('keydown', onKeydown);
+            modalEl.addEventListener('hidden.bs.modal', onHidden);
+            modal.show();
+        });
+    });
+}
+
+/** Prompt for updated Redmine entry hours via Bootstrap modal instead of window.prompt. */
+function promptEntryHoursModal({ entryId, issueId, spentOn, currentHours }) {
+    return new Promise((resolve) => {
+        const modalEl = document.getElementById('editEntryHoursModal');
+        const metaEl = document.getElementById('edit-entry-hours-meta');
+        const inputEl = document.getElementById('edit-entry-hours-input');
+        const errorEl = document.getElementById('edit-entry-hours-error');
+        const saveBtn = document.getElementById('btn-confirm-edit-entry-hours');
+        if (!modalEl || !metaEl || !inputEl || !saveBtn) {
+            resolve(null);
+            return;
+        }
+
+        runWhenModalReady(modalEl, () => {
+            metaEl.textContent = `Time entry #${entryId} · Issue #${issueId} · ${spentOn}`;
+            inputEl.value = String(currentHours);
+            inputEl.classList.remove('is-invalid');
+            if (errorEl) errorEl.textContent = '';
+
+            let settled = false;
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                saveBtn.removeEventListener('click', onSave);
+                inputEl.removeEventListener('input', onInput);
+                modalEl.removeEventListener('keydown', onKeydown);
+                modalEl.removeEventListener('shown.bs.modal', onShown);
+                modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                resolve(value);
+            };
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            const onInput = () => {
+                inputEl.classList.remove('is-invalid');
+                if (errorEl) errorEl.textContent = '';
+            };
+            const onSave = () => {
+                const raw = inputEl.value.trim();
+                const parsed = parseFloat(raw);
+                if (raw === '' || !Number.isFinite(parsed) || parsed < 0) {
+                    inputEl.classList.add('is-invalid');
+                    if (errorEl) errorEl.textContent = 'Vui lòng nhập số giờ hợp lệ (≥ 0).';
+                    inputEl.focus();
+                    inputEl.select();
+                    return;
+                }
+                finish(raw);
+                modal.hide();
+            };
+            const onKeydown = (e) => {
+                if (e.key === 'Enter' && !e.target.closest('[data-bs-dismiss="modal"]')) {
+                    e.preventDefault();
+                    onSave();
+                }
+            };
+            const onShown = () => {
+                inputEl.focus();
+                inputEl.select();
+            };
+            const onHidden = () => finish(null);
+
+            saveBtn.addEventListener('click', onSave);
+            inputEl.addEventListener('input', onInput);
+            modalEl.addEventListener('keydown', onKeydown);
+            modalEl.addEventListener('shown.bs.modal', onShown);
+            modalEl.addEventListener('hidden.bs.modal', onHidden);
+            modal.show();
+        });
+    });
+}
+
 async function handleCheckDiffEntryAction(btn) {
     const apiKey = getActiveApiKey();
     if (!apiKey) {
@@ -1499,7 +1642,7 @@ async function handleCheckDiffEntryAction(btn) {
     let hours = null;
     if (action === 'edit') {
         const currentHours = parseFloat(btn.getAttribute('data-current-hours') || '0') || 0;
-        const raw = window.prompt('Nhập giờ mới cho time entry Redmine:', String(currentHours));
+        const raw = await promptEntryHoursModal({ entryId, issueId, spentOn, currentHours });
         if (raw == null) return;
         hours = parseFloat(raw);
         if (!Number.isFinite(hours) || hours < 0) {
@@ -1508,7 +1651,12 @@ async function handleCheckDiffEntryAction(btn) {
         }
         method = 'PATCH';
     } else if (action === 'delete') {
-        if (!window.confirm(`Xóa time entry #${entryId}?`)) return;
+        const confirmed = await showConfirmModal({
+            title: 'Xóa time entry',
+            message: `Bạn có chắc muốn xóa time entry #${entryId} (Issue #${issueId} — ${spentOn})?`,
+            confirmText: 'Xóa'
+        });
+        if (!confirmed) return;
     } else {
         return;
     }
@@ -2157,7 +2305,7 @@ function showAlert(message) {
     if (modalBody) {
         modalBody.innerText = message;
     }
-    const modal = new bootstrap.Modal(document.getElementById('customAlertModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('customAlertModal'));
     modal.show();
 }
 

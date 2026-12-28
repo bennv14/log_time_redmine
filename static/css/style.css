@@ -1334,6 +1334,14 @@ Modals
   padding: 1.5rem;
 }
 
+.modal.modal-above-overlay {
+  z-index: 2300;
+}
+
+.modal-backdrop.modal-backdrop-above-overlay {
+  z-index: 2290;
+}
+
 /* ============================================================
 Day Total Row
 ============================================================ */

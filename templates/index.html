@@ -446,7 +446,7 @@
     </div>
 
     <!-- Alert Modal -->
-    <div class="modal fade" id="customAlertModal" tabindex="-1" aria-labelledby="customAlertModalLabel" aria-hidden="true">
+    <div class="modal fade modal-above-overlay" id="customAlertModal" tabindex="-1" aria-labelledby="customAlertModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header bg-danger-soft">
@@ -460,6 +460,51 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-sm btn-danger" data-bs-dismiss="modal">Đã hiểu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Redmine Entry Hours Modal -->
+    <div class="modal fade modal-above-overlay" id="editEntryHoursModal" tabindex="-1" aria-labelledby="editEntryHoursModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-semibold" id="editEntryHoursModalLabel">
+                        <i class="bi bi-pencil-square me-2 text-indigo"></i>Sửa giờ time entry Redmine
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2" id="edit-entry-hours-meta"></div>
+                    <label class="form-label fw-semibold" for="edit-entry-hours-input" style="font-size:0.85rem;">Số giờ mới</label>
+                    <input type="number" class="form-control form-control-sm" id="edit-entry-hours-input" min="0" step="any" placeholder="Nhập số giờ">
+                    <div class="invalid-feedback" id="edit-entry-hours-error"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-sm btn-indigo" id="btn-confirm-edit-entry-hours">
+                        <i class="bi bi-check-lg me-1"></i>Lưu
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Action Modal -->
+    <div class="modal fade modal-above-overlay" id="confirmActionModal" tabindex="-1" aria-labelledby="confirmActionModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger-soft">
+                    <h6 class="modal-title fw-semibold text-danger" id="confirmActionModalLabel">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i><span id="confirm-action-title">Xác nhận</span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body" id="confirm-action-message"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="btn-confirm-action-ok">Xác nhận</button>
                 </div>
             </div>
         </div>
