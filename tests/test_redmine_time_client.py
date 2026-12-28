@@ -14,6 +14,7 @@ from redmine_time_client.factory import (
 )
 from redmine_time_client.http import (
     DEFAULT_JPREP_BASE_URL,
+    DEFAULT_JPREP_NEXT_BASE_URL,
     DEFAULT_JPREP_TIME_ENTRIES_PATH,
     DEFAULT_PLANIO_BASE_URL,
     DEFAULT_PLANIO_TIME_ENTRIES_PATH,
@@ -420,6 +421,11 @@ class TestRedmineClientFactory(unittest.TestCase):
         self.assertEqual(c._base, DEFAULT_JPREP_BASE_URL.rstrip("/"))
         self.assertEqual(c._path, DEFAULT_JPREP_TIME_ENTRIES_PATH)
 
+    def test_create_redmine_time_client_jprep_next(self) -> None:
+        c = create_redmine_time_client("jprep-next", api_key="k")
+        self.assertIsInstance(c, HttpRedmineTimeClient)
+        self.assertEqual(c._url, f"{DEFAULT_JPREP_NEXT_BASE_URL}/redmine/time_entries.json")
+
     def test_create_redmine_time_client_planio(self) -> None:
         c = create_redmine_time_client("planio", api_key="k")
         self.assertIsInstance(c, HttpRedmineTimeClient)
@@ -627,6 +633,76 @@ class TestCheckDiffApi(unittest.TestCase):
         mock_client.list_user_time_entries_in_range.assert_called_once_with(
             from_date="2025-04-01", to_date="2025-04-30", user_id="me"
         )
+
+
+class TestHostSelection(unittest.TestCase):
+    ENTRY = {"issue_id": "1", "spent_on": "2026-04-01", "hours": 1}
+    REQUESTS = (
+        ("POST", "/api/sync/check", {"entries": [ENTRY]}),
+        ("POST", "/api/sync/check/stream", {"entries": [ENTRY]}),
+        ("POST", "/api/sync/check/resolve/stream", {"entries": [ENTRY]}),
+        (
+            "POST",
+            "/api/sync/check/user-range",
+            {"from_date": "2026-04-01", "to_date": "2026-04-30"},
+        ),
+        (
+            "DELETE",
+            "/api/sync/check/time-entry/5",
+            {"issueId": "1", "spentOn": "2026-04-01", "webHours": 1},
+        ),
+    )
+
+    def setUp(self) -> None:
+        flask_app.config["TESTING"] = True
+        self.addCleanup(flask_app.config.update, REDMINE_CLIENT=flask_app.config["REDMINE_CLIENT"])
+        self.client = flask_app.test_client()
+
+    def _backends_used(self, configured: str, host_payload: dict) -> list:
+        flask_app.config["REDMINE_CLIENT"] = configured
+        used = []
+        for method, path, body in self.REQUESTS:
+            with patch("app.create_redmine_time_client") as factory:
+                factory.return_value.list_time_entries.return_value = []
+                factory.return_value.list_user_time_entries_in_range.return_value = []
+                factory.return_value.post_time_entry.return_value = TimeEntryResult(
+                    ok=True, status_code=201
+                )
+                factory.return_value.delete_time_entry.return_value = TimeEntryResult(
+                    ok=True, status_code=204
+                )
+                res = self.client.open(
+                    path, method=method, json={"apiKey": "k", **body, **host_payload}
+                )
+                res.get_data()
+                self.assertEqual(res.status_code, 200, path)
+                used.append(factory.call_args.args[0])
+        return used
+
+    def test_every_route_uses_selected_host(self) -> None:
+        self.assertEqual(self._backends_used("jprep", {"host": "jprep-next"}), ["jprep-next"] * 5)
+
+    def test_missing_host_uses_server_config(self) -> None:
+        self.assertEqual(self._backends_used("jprep", {}), ["jprep"] * 5)
+
+    def test_host_ignored_when_server_is_not_jprep(self) -> None:
+        self.assertEqual(self._backends_used("mock", {"host": "jprep-next"}), ["mock"] * 5)
+
+    def test_unknown_host_is_rejected(self) -> None:
+        flask_app.config["REDMINE_CLIENT"] = "jprep"
+        for method, path, body in self.REQUESTS:
+            with patch("app.create_redmine_time_client") as factory:
+                res = self.client.open(
+                    path, method=method, json={"apiKey": "k", **body, "host": "evil.example"}
+                )
+                self.assertEqual(res.status_code, 400, path)
+                factory.assert_not_called()
+
+    def test_index_shows_host_select_only_for_jprep(self) -> None:
+        flask_app.config["REDMINE_CLIENT"] = "jprep"
+        self.assertIn('data-host="jprep-next"', self.client.get("/").get_data(as_text=True))
+        flask_app.config["REDMINE_CLIENT"] = "mock"
+        self.assertNotIn("data-host=", self.client.get("/").get_data(as_text=True))
 
 
 class TestUploadCsvApi(unittest.TestCase):

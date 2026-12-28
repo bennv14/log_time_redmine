@@ -18,6 +18,7 @@ from redmine_time_client.base import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_JPREP_BASE_URL = "https://redmine.jprep.jp"
+DEFAULT_JPREP_NEXT_BASE_URL = "https://redmine-next.jprep.jp"
 DEFAULT_PLANIO_BASE_URL = "https://bennv.planio.com"
 DEFAULT_REDMINE_BASE_URL = DEFAULT_JPREP_BASE_URL
 DEFAULT_JPREP_TIME_ENTRIES_PATH = "/redmine/time_entries.json"
