@@ -111,6 +111,23 @@
                         </div>
 
                         <form id="sync-form" class="d-flex flex-wrap align-items-center gap-2">
+                            {% if REDMINE_HOSTS %}
+                            <div class="dropdown flex-grow-1" style="min-width: 220px;">
+                                <button class="btn btn-sm api-key-select dropdown-toggle w-100 d-flex align-items-center justify-content-between" type="button" id="btn-host-select" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Chọn Redmine host">
+                                    <span class="text-truncate"><i class="bi bi-hdd-network me-1"></i><span id="host-select-label"></span></span>
+                                </button>
+                                <ul class="dropdown-menu w-100 api-key-menu" id="host-menu" aria-labelledby="btn-host-select">
+                                    {% for id, hostname in REDMINE_HOSTS.items() %}
+                                    <li>
+                                        <button type="button" class="dropdown-item api-key-option" data-host="{{ id }}">
+                                            <span class="api-key-option-icon"><i class="bi bi-hdd-network"></i></span>
+                                            <span class="api-key-option-name">{{ hostname }}</span>
+                                        </button>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% endif %}
                             <div class="dropdown flex-grow-1" style="min-width: 260px;">
                                 <button class="btn btn-sm api-key-select dropdown-toggle w-100 d-flex align-items-center justify-content-between" type="button" id="btn-api-key-select" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Chọn API Key Redmine">
                                     <span class="text-truncate"><i class="bi bi-key me-1"></i><span id="api-key-select-label">Chọn API key</span></span>

@@ -6,6 +6,7 @@ from typing import Literal, Mapping, Optional
 from redmine_time_client.base import AbstractRedmineTimeClient
 from redmine_time_client.http import (
     DEFAULT_JPREP_BASE_URL,
+    DEFAULT_JPREP_NEXT_BASE_URL,
     DEFAULT_JPREP_TIME_ENTRIES_PATH,
     DEFAULT_PLANIO_BASE_URL,
     DEFAULT_PLANIO_TIME_ENTRIES_PATH,
@@ -13,12 +14,13 @@ from redmine_time_client.http import (
 )
 from redmine_time_client.mock import MockRedmineTimeClient
 
-RedmineBackend = Literal["mock", "jprep", "planio", "http"]
+RedmineBackend = Literal["mock", "jprep", "jprep-next", "planio", "http"]
 
 _mock_singleton: Optional[MockRedmineTimeClient] = None
 
 _HTTP_CONFIG = {
     "jprep": (DEFAULT_JPREP_BASE_URL, DEFAULT_JPREP_TIME_ENTRIES_PATH),
+    "jprep-next": (DEFAULT_JPREP_NEXT_BASE_URL, DEFAULT_JPREP_TIME_ENTRIES_PATH),
     "http": (DEFAULT_JPREP_BASE_URL, DEFAULT_JPREP_TIME_ENTRIES_PATH),
     "planio": (DEFAULT_PLANIO_BASE_URL, DEFAULT_PLANIO_TIME_ENTRIES_PATH),
 }

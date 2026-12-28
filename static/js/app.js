@@ -168,6 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    initHostSelect();
     initApiKeySelect();
 
     updateCurrentMonthLabel();
@@ -271,6 +272,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function handleAddTask() {
     new bootstrap.Modal(document.getElementById('addTaskModal')).show();
+}
+
+const HOST_STORAGE_KEY = 'redmine_log_time.host';
+
+/** Host đang chọn; undefined khi server không chạy client JPrep (không có ô chọn host). */
+let _activeHost;
+
+function getHostOptions() {
+    return Array.from(document.querySelectorAll('#host-menu [data-host]'));
+}
+
+function renderHostSelect() {
+    getHostOptions().forEach(option => {
+        const isActive = option.dataset.host === _activeHost;
+        option.classList.toggle('is-active', isActive);
+        option.querySelector('i').className = `bi ${isActive ? 'bi-check-lg' : 'bi-hdd-network'}`;
+        if (isActive) {
+            document.getElementById('host-select-label').textContent = option.querySelector('.api-key-option-name').textContent;
+        }
+    });
+}
+
+function selectHost(host) {
+    if (host === _activeHost) return;
+    if (_checkDiffInProgress || _checkDiffResolveInProgress || _mutatingCheckDiffEntryActions.size > 0) {
+        showToast('Thông báo', 'Đang xử lý với Redmine, vui lòng đổi host sau khi hoàn tất.', 'warning');
+        return;
+    }
+    _activeHost = host;
+    try {
+        localStorage.setItem(HOST_STORAGE_KEY, host);
+    } catch (_) {
+        // Storage bị chặn: host chỉ giữ trong phiên này
+    }
+    renderHostSelect();
+    // Kết quả check thuộc về host cũ, không được dùng để đồng bộ sang host mới
+    clearCheckDiffState();
+}
+
+function initHostSelect() {
+    const options = getHostOptions();
+    if (options.length === 0) return;
+    let saved = null;
+    try {
+        saved = localStorage.getItem(HOST_STORAGE_KEY);
+    } catch (_) {
+        // Storage bị chặn: dùng host mặc định
+    }
+    const initial = options.find(option => option.dataset.host === saved) || options[0];
+    _activeHost = initial.dataset.host;
+    renderHostSelect();
+    options.forEach(option => {
+        option.addEventListener('click', () => selectHost(option.dataset.host));
+    });
 }
 
 const API_KEY_STORAGE_KEY = 'redmine_log_time.apiKeys';
@@ -1247,7 +1302,7 @@ async function runCheckDiff(entries, apiKey) {
         headers: {
             'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ apiKey, entries: toApiEntries(entries) })
+        body: JSON.stringify({ host: _activeHost, apiKey, entries: toApiEntries(entries) })
     });
     const data = await readJsonResponse(response);
     if (!response.ok) {
@@ -1263,7 +1318,7 @@ async function runCheckDiffStream(entries, apiKey) {
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream'
         },
-        body: JSON.stringify({ apiKey, entries: toApiEntries(entries) })
+        body: JSON.stringify({ host: _activeHost, apiKey, entries: toApiEntries(entries) })
     });
 
     if (!response.ok) {
@@ -1326,7 +1381,7 @@ async function runCheckDiffRange(checkData, apiKey) {
     const response = await fetch('/api/sync/check/user-range', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey, from_date: fromDate, to_date: toDate })
+        body: JSON.stringify({ host: _activeHost, apiKey, from_date: fromDate, to_date: toDate })
     });
 
     if (!response.ok) {
@@ -1418,7 +1473,7 @@ async function runResolveCheckDiffStream(entries, apiKey) {
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream'
         },
-        body: JSON.stringify({ apiKey, entries: toApiEntries(entries) })
+        body: JSON.stringify({ host: _activeHost, apiKey, entries: toApiEntries(entries) })
     });
 
     if (!response.ok) {
@@ -1462,6 +1517,7 @@ async function runResolveCheckDiffStream(entries, apiKey) {
 
 async function mutateRedmineTimeEntry({ entryId, issueId, spentOn, webHours, hours, method, apiKey }) {
     const body = {
+        host: _activeHost,
         apiKey,
         issueId,
         spentOn,

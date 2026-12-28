@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple, Union
 
-from flask import Flask, Response, jsonify, render_template, request, stream_with_context
+from flask import Flask, Response, abort, jsonify, make_response, render_template, request, stream_with_context
 from flask_cors import CORS
 
 from redmine_time_client import (
@@ -30,6 +30,13 @@ _ACTIVITY_IDS = {
     "jprep": 9,
     "planio": 20,
     "mock": 9,
+}
+
+
+# Hosts the user can pick in the UI when the server runs with the JPrep client.
+_JPREP_HOSTS = {
+    "jprep": "redmine.jprep.jp",
+    "jprep-next": "redmine-next.jprep.jp",
 }
 
 
@@ -173,9 +180,25 @@ def format_date_with_current_year(date_str):
     except Exception:
         return date_str
 
+def _resolve_backend(data: Dict[str, Any]) -> str:
+    """Backend for this request: the host picked in the UI, else the server config."""
+    configured = app.config["REDMINE_CLIENT"]
+    host = data.get("host")
+    if configured not in _JPREP_HOSTS or not host:
+        return configured
+    if host not in _JPREP_HOSTS:
+        abort(make_response(jsonify({"error": "Redmine host không hợp lệ"}), 400))
+    return host
+
+
 @app.route('/')
 def index():
-    return render_template('index.html', DEFAULT_ACTIVITY_ID=DEFAULT_ACTIVITY_ID)
+    backend = app.config["REDMINE_CLIENT"]
+    return render_template(
+        'index.html',
+        DEFAULT_ACTIVITY_ID=DEFAULT_ACTIVITY_ID,
+        REDMINE_HOSTS=_JPREP_HOSTS if backend in _JPREP_HOSTS else {},
+    )
 
 @app.route('/api/upload', methods=['POST'])
 def upload_csv():
@@ -617,7 +640,7 @@ def mutate_redmine_time_entry(entry_id: str):
     spent_on = str(data.get("spentOn", "")).strip()
     web_hours = data.get("webHours")
 
-    backend = app.config["REDMINE_CLIENT"]
+    backend = _resolve_backend(data)
     if backend_requires_api_key(backend) and not api_key:
         return jsonify({"error": "Vui lòng nhập khóa API"}), 400
     if not issue_id or not spent_on or web_hours is None:
@@ -669,7 +692,7 @@ def check_redmine_diff():
     api_key = data.get("apiKey")
     entries: List[Dict[str, Any]] = data.get("entries", [])
 
-    backend = app.config["REDMINE_CLIENT"]
+    backend = _resolve_backend(data)
     if backend_requires_api_key(backend) and not api_key:
         return jsonify({"error": "Vui lòng nhập khóa API"}), 400
     if not entries:
@@ -702,7 +725,7 @@ def check_redmine_diff_user_range():
     from_date = data.get("from_date", "").strip()
     to_date = data.get("to_date", "").strip()
 
-    backend = app.config["REDMINE_CLIENT"]
+    backend = _resolve_backend(data)
     if backend_requires_api_key(backend) and not api_key:
         return jsonify({"error": "Vui lòng nhập khóa API"}), 400
     if not from_date or not to_date:
@@ -726,7 +749,7 @@ def resolve_redmine_check_diff_stream():
     api_key = data.get("apiKey")
     entries: List[Dict[str, Any]] = data.get("entries", [])
 
-    backend = app.config["REDMINE_CLIENT"]
+    backend = _resolve_backend(data)
     if backend_requires_api_key(backend) and not api_key:
         return jsonify({"error": "Vui lòng nhập khóa API"}), 400
     if not entries:
@@ -784,7 +807,7 @@ def check_redmine_diff_stream():
     api_key = data.get("apiKey")
     entries: List[Dict[str, Any]] = data.get("entries", [])
 
-    backend = app.config["REDMINE_CLIENT"]
+    backend = _resolve_backend(data)
     if backend_requires_api_key(backend) and not api_key:
         return jsonify({"error": "Vui lòng nhập khóa API"}), 400
     if not entries:

@@ -44,6 +44,8 @@ REDMINE_CLIENT=jprep flask --app app run --debug --host 0.0.0.0 --port 5000
 python app.py --client jprep
 ```
 
+Khi chạy với JPrep, giao diện (Bước 3) có ô chọn host: `redmine.jprep.jp` (mặc định) hoặc `redmine-next.jprep.jp`. Lựa chọn được lưu trong trình duyệt; đổi host sẽ xóa kết quả Check trước đó.
+
 Chạy với Planio:
 
 ```bash
